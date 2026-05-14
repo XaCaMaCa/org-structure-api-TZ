@@ -1,8 +1,13 @@
 # API оргструктуры
 
+[![CI](https://github.com/XaCaMaCa/org-structure-api-TZ/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/XaCaMaCa/org-structure-api-TZ/actions/workflows/ci.yml)
+
 Сервис отдаёт HTTP API для дерева подразделений и сотрудников: создать департамент, добавить сотрудника, получить узел с дочерними отделами, переименовать или перенести ветку, удалить каскадом или с переносом сотрудников в другой отдел.
 
 Стек: Go (см. `go.mod`), стандартный `net/http`, GORM, PostgreSQL, миграции goose, Docker Compose. Миграции лежат в репозитории и накатываются при старте приложения.
+
+- Контракт API: **OpenAPI 3.0** — [`docs/openapi.yaml`](docs/openapi.yaml) (можно вставить в [Swagger Editor](https://editor.swagger.io/)).
+- Зависимости: **Dependabot** в `.github/dependabot.yml` (еженедельные PR по `go.mod` и GitHub Actions).
 
 ---
 
@@ -138,6 +143,7 @@ go test -tags=integration -timeout 2m ./internal/httpserver
 - `internal/store` — GORM и запросы к Postgres.
 - `internal/validate`, `internal/domain`, `internal/models`, `internal/config` — валидация, ошибки, сущности, конфиг.
 - `dbmigrations` — SQL-миграции для goose.
+- `docs` — описание контракта API (OpenAPI).
 
 ---
 

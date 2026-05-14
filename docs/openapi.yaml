@@ -1,0 +1,314 @@
+openapi: 3.0.3
+info:
+  title: API оргструктуры
+  description: |
+    HTTP API дерева подразделений и сотрудников.
+    Ошибки в JSON: `{"error":"текст"}` (кроме `GET /health` — тело текстом `ok`).
+  version: "1.0.0"
+
+servers:
+  - url: http://localhost:8080
+    description: Локально (docker compose)
+
+paths:
+  /health:
+    get:
+      summary: Проверка живости
+      operationId: health
+      responses:
+        "200":
+          description: Сервис доступен
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+
+  /departments/:
+    post:
+      summary: Создать подразделение
+      operationId: createDepartment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDepartmentRequest"
+      responses:
+        "201":
+          description: Создано
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Department"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /departments/{id}/employees/:
+    post:
+      summary: Создать сотрудника в подразделении
+      operationId: createEmployee
+      parameters:
+        - $ref: "#/components/parameters/DepartmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEmployeeRequest"
+      responses:
+        "201":
+          description: Создано
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Employee"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /departments/{id}:
+    get:
+      summary: Получить подразделение (дерево и сотрудники)
+      operationId: getDepartment
+      parameters:
+        - $ref: "#/components/parameters/DepartmentId"
+        - name: depth
+          in: query
+          description: Глубина вложенных подразделений (1–5, по умолчанию 1)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+            default: 1
+        - name: include_employees
+          in: query
+          description: Включать сотрудников в ответ (по умолчанию true)
+          schema:
+            type: boolean
+            default: true
+      responses:
+        "200":
+          description: Узел дерева
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TreeNode"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      summary: Переименовать или сменить родителя
+      operationId: patchDepartment
+      parameters:
+        - $ref: "#/components/parameters/DepartmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchDepartmentRequest"
+            examples:
+              rename:
+                value: { "name": "Новое имя" }
+              moveToRoot:
+                value: { "parent_id": null }
+              move:
+                value: { "parent_id": 2 }
+      responses:
+        "200":
+          description: Обновлённое подразделение
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Department"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+    delete:
+      summary: Удалить подразделение
+      operationId: deleteDepartment
+      parameters:
+        - $ref: "#/components/parameters/DepartmentId"
+        - name: mode
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [cascade, reassign]
+        - name: reassign_to_department_id
+          in: query
+          description: Обязателен при mode=reassign
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Удалено (без тела)
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+
+components:
+  parameters:
+    DepartmentId:
+      name: id
+      in: path
+      required: true
+      description: Идентификатор подразделения
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+
+  responses:
+    BadRequest:
+      description: Неверный ввод
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+    NotFound:
+      description: Не найдено
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+    Conflict:
+      description: Конфликт (дубликат имени у соседей, цикл в дереве и т.п.)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+    Unprocessable:
+      description: Нельзя выполнить операцию (например reassign при дочерних отделах)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+
+  schemas:
+    ErrorBody:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    Department:
+      type: object
+      required: [id, name, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        parent_id:
+          type: integer
+          format: int64
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    Employee:
+      type: object
+      required: [id, department_id, full_name, position, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        department_id:
+          type: integer
+          format: int64
+        full_name:
+          type: string
+        position:
+          type: string
+        hired_at:
+          type: string
+          format: date
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    TreeNode:
+      type: object
+      required: [department, employees, children]
+      properties:
+        department:
+          $ref: "#/components/schemas/Department"
+        employees:
+          type: array
+          description: Сортировка — full_name ASC, затем id ASC
+          items:
+            $ref: "#/components/schemas/Employee"
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/TreeNode"
+
+    CreateDepartmentRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        parent_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+
+    CreateEmployeeRequest:
+      type: object
+      required: [full_name, position]
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        position:
+          type: string
+          minLength: 1
+          maxLength: 200
+        hired_at:
+          type: string
+          format: date
+          nullable: true
+
+    PatchDepartmentRequest:
+      type: object
+      minProperties: 1
+      description: |
+        Должно быть задано хотя бы одно из полей `name` или `parent_id`.
+        `parent_id: null` — перенос в корень (без родителя).
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        parent_id:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
