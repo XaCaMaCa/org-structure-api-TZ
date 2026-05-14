@@ -1,0 +1,7 @@
+#!/bin/sh
+# Убираем трейлер Co-authored от Cursor: иначе GitHub считает cursoragent отдельным контрибьютором.
+# Включение один раз в корне репозитория: git config core.hooksPath .githooks
+MSG="$1"
+TMP="${MSG}.tmp.$$"
+grep -vEi '^co-authored-by:.*cursoragent@cursor\.com' "$MSG" > "$TMP" && mv "$TMP" "$MSG"
+exit 0
